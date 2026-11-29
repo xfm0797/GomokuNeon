@@ -1,0 +1,101 @@
+name: Release
+
+# 正式发布：推送 tag（如 v1.0.0）触发 —— 单元测试 → 正式签名 APK/AAB → 创建 GitHub Release 并上传
+#
+# 首次配置（仓库 Settings → Secrets and variables → Actions，新增 4 个 Secrets）：
+#   ANDROID_KEYSTORE_BASE64  keystore 文件的 Base64 内容
+#   KEYSTORE_PASSWORD        keystore 密码
+#   KEY_ALIAS                 key 别名
+#   KEY_PASSWORD              key 密码
+# 生成方式见 README「正式签名」章节。
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write   # 允许创建 GitHub Release
+
+jobs:
+  release:
+    name: Signed Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle（依赖缓存）
+        uses: gradle/actions/setup-gradle@v3
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Decode release keystore from secret
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::error::缺少 Secret：ANDROID_KEYSTORE_BASE64（生成方法见 README）"
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release-keystore.jks"
+
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest --stacktrace
+
+      - name: Build signed release APK & AAB
+        env:
+          KEYSTORE_FILE_PATH: ${{ runner.temp }}/release-keystore.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew assembleRelease bundleRelease --stacktrace
+
+      - name: Verify signing
+        run: |
+          $ANDROID_HOME/build-tools/34.0.0/apksigner verify --verbose \
+            app/build/outputs/apk/release/app-release.apk | head -5
+
+      - name: Rename artifacts
+        id: rename
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          OUT="app/build/outputs"
+          cp "$OUT/apk/release/app-release.apk" "GomokuNeon-v${VERSION}.apk"
+          cp "$OUT/bundle/release/app-release.aab" "GomokuNeon-v${VERSION}.aab"
+          if [ -f "$OUT/mapping/release/mapping.txt" ]; then
+            cp "$OUT/mapping/release/mapping.txt" "GomokuNeon-v${VERSION}-mapping.txt"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          ls -la GomokuNeon-v${VERSION}*
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: 霓虹五子棋 v${{ steps.rename.outputs.version }}
+          body: |
+            ## 霓虹五子棋 GomokuNeon v${{ steps.rename.outputs.version }}
+
+            - ✅ 正式签名发布版（V2 签名校验通过）
+            - 🤖 三档 AI：简单 / 普通 / 困难（Minimax + Alpha-Beta）
+            - ⚡ 霓虹科技风：落子光晕动画、胜利粒子特效、音效震动反馈
+
+            | 文件 | 用途 |
+            |---|---|
+            | `GomokuNeon-v${{ steps.rename.outputs.version }}.apk` | 直接安装体验 |
+            | `GomokuNeon-v${{ steps.rename.outputs.version }}.aab` | 上架 Google Play |
+            | `GomokuNeon-v${{ steps.rename.outputs.version }}-mapping.txt` | 混淆反解映射 |
+          files: |
+            GomokuNeon-v${{ steps.rename.outputs.version }}.apk
+            GomokuNeon-v${{ steps.rename.outputs.version }}.aab
+            GomokuNeon-v${{ steps.rename.outputs.version }}-mapping.txt
+          draft: false
+          prerelease: false
