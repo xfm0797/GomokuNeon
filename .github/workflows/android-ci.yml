@@ -29,7 +29,27 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run unit tests
-        run: ./gradlew testDebugUnitTest --stacktrace
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest --stacktrace --console=plain 2>&1 | tee gradle-test.log
+
+      - name: Report failure details
+        if: failure()
+        shell: bash
+        run: |
+          grep -E '^e: ' gradle-test.log | head -20 | while IFS= read -r line; do
+            echo "::error::$line"
+          done
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for path in glob.glob('app/build/test-results/testDebugUnitTest/*.xml'):
+              root = ET.parse(path).getroot()
+              for case in root.iter('testcase'):
+                  for failure in list(case.findall('failure')) + list(case.findall('error')):
+                      message = (failure.get('message') or '').replace('\n', ' ')[:200]
+                      print(f"::error::FAILED {case.get('classname')}.{case.get('name')}: {message}")
+          PY
 
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace
