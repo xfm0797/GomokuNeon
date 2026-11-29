@@ -25,7 +25,7 @@ class SoundManager(@Suppress("unused") private val context: Context) {
     fun playWin() = beep(ToneGenerator.TONE_PROP_ACK, WIN_MS)
 
     /** 按钮点击 */
-    fun playButton() = beep(ToneGenerator.TONE_PROP_KEY, BUTTON_MS)
+    fun playButton() = beep(ToneGenerator.TONE_PROP_BEEP, BUTTON_MS)
 
     private fun beep(tone: Int, durationMs: Int) {
         try {
