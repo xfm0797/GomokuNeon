@@ -7,7 +7,7 @@ import android.util.Log
 
 /**
  * 音效管理器：使用 ToneGenerator 生成系统提示音，零资源依赖、开箱即用。
- * 如需自定义音效，可替换为 SoundPool + res/raw/*.ogg（接口保持不变）。
+ * 如需自定义音效，可替换为 SoundPool + res/raw 目录下的 .ogg 资源（接口保持不变）。
  */
 class SoundManager(@Suppress("unused") private val context: Context) {
 
