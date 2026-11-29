@@ -221,6 +221,7 @@ private fun SettingsPanel(state: GameUiState, viewModel: GameViewModel) {
 
 // FilterChipDefaults.filterChipColors 在 material3 1.2.x 没有 borderColor 参数，
 // 边框保持组件默认样式（此前误写 borderColor 会直接编译失败）
+@Composable
 private fun chipColors() = FilterChipDefaults.filterChipColors(
     selectedContainerColor = NeonCyan.copy(alpha = 0.18f),
     selectedLabelColor = NeonCyan,
